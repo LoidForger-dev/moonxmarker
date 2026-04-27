@@ -1,0 +1,497 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes, viewport-fit=cover">
+  <title>MoonX • DexScreener Dashboard</title>
+  <!-- Chart.js for smooth area chart -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    :root {
+      --bg: #0b0f14;
+      --bg2: #0f141b;
+      --bg3: #141c26;
+      --card: #111820;
+      --border: #1e2d3d;
+      --border2: #243040;
+      --green: #00ffa3;
+      --green-dim: rgba(0,255,163,0.10);
+      --green-glow: rgba(0,255,163,0.30);
+      --red: #ff4466;
+      --red-dim: rgba(255,68,102,0.10);
+      --yellow: #ffc820;
+      --text: #e8f0f7;
+      --text2: #7a9ab5;
+      --text3: #3d5a72;
+      --sans: 'Inter', system-ui, -apple-system, sans-serif;
+      --sw: 220px;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: var(--sans);
+      font-size: 13px;
+      overflow-x: hidden;
+    }
+
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: var(--bg2); }
+    ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 2px; }
+
+    .layout { display: flex; min-height: 100vh; }
+
+    /* SIDEBAR */
+    .sidebar {
+      width: var(--sw);
+      min-height: 100vh;
+      background: var(--bg2);
+      border-right: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      position: fixed;
+      top: 0;
+      left: 0;
+      z-index: 100;
+      transition: transform 0.2s ease;
+    }
+    .sb-logo { padding: 26px 22px 18px; border-bottom: 1px solid var(--border); }
+    .sb-logo .tk { font-family: var(--sans); font-size: 22px; font-weight: 800; color: var(--green); letter-spacing: 1px; }
+    .sb-logo .sub { color: var(--text3); font-size: 10px; margin-top: 3px; letter-spacing: 2px; text-transform: uppercase; }
+    .sb-section { padding: 18px 0 6px; }
+    .sb-label { font-size: 9px; letter-spacing: 3px; text-transform: uppercase; color: var(--text3); padding: 0 22px; margin-bottom: 4px; }
+    .nav-item { display: flex; align-items: center; gap: 11px; padding: 9px 22px; cursor: pointer; color: var(--text2); font-size: 12px; letter-spacing: .4px; border-left: 2px solid transparent; transition: all .15s; }
+    .nav-item:hover { color: var(--text); background: var(--bg3); }
+    .nav-item.active { color: var(--green); border-left-color: var(--green); background: var(--green-dim); }
+    .nav-item svg { width: 14px; height: 14px; flex-shrink: 0; fill: none; stroke: currentColor; stroke-width: 2; }
+    .sb-footer { margin-top: auto; padding: 14px 22px; border-top: 1px solid var(--border); }
+    .live-row { display: flex; align-items: center; gap: 8px; color: var(--text3); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; }
+    .pulse { width: 6px; height: 6px; border-radius: 50%; background: var(--green); box-shadow: 0 0 6px var(--green); animation: blink 2s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:.3;transform:scale(.7)} }
+
+    /* MAIN */
+    .main { margin-left: var(--sw); flex: 1; display: flex; flex-direction: column; }
+
+    /* TOPBAR */
+    .topbar {
+      background: var(--bg2);
+      border-bottom: 1px solid var(--border);
+      padding: 13px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      flex-wrap: wrap;
+    }
+    .tb-left { display: flex; align-items: center; gap: 12px; }
+    .hamburger { display: none; flex-direction: column; gap: 4px; cursor: pointer; padding: 4px; }
+    .hamburger span { width: 18px; height: 2px; background: var(--text2); border-radius: 1px; }
+    .hamburger:hover span { background: var(--green); }
+    .page-title { font-family: var(--sans); font-size: 16px; font-weight: 600; }
+    .page-sub { font-size: 10px; color: var(--text3); letter-spacing: 1.5px; text-transform: uppercase; margin-top: 2px; }
+    .tb-right { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+    .refresh-badge { font-size: 10px; color: var(--text3); display: flex; align-items: center; gap: 5px; letter-spacing: 1px; }
+    .refresh-badge span { color: var(--green); font-weight: 700; }
+    .ca-pill { background: var(--bg3); border: 1px solid var(--border); border-radius: 6px; padding: 5px 11px; font-size: 10px; color: var(--text3); cursor: pointer; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: all .2s; }
+    .ca-pill:hover { border-color: var(--green); color: var(--green); }
+    .ca-pill::before { content: "CA: "; }
+
+    /* LOADING */
+    .loading-bar { height: 2px; background: var(--border); overflow: hidden; visibility: hidden; }
+    .loading-bar .bar { height: 100%; width: 35%; background: linear-gradient(90deg,transparent,var(--green),transparent); animation: shimmer 1.4s linear infinite; }
+    @keyframes shimmer { from{transform:translateX(-200%)} to{transform:translateX(500%)} }
+
+    /* CONTENT */
+    .content { padding: 20px 24px; flex: 1; display: flex; flex-direction: column; gap: 18px; }
+
+    /* STAT GRID */
+    .stat-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 14px; }
+    .stat-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; position: relative; overflow: hidden; }
+    .stat-card.hl { border-color: rgba(0,255,163,.28); background: linear-gradient(135deg,rgba(0,255,163,.06),var(--card)); }
+    .s-label { font-size: 9px; letter-spacing: 2px; text-transform: uppercase; color: var(--text3); margin-bottom: 9px; }
+    .s-val { font-family: var(--sans); font-size: 26px; font-weight: 800; line-height: 1; }
+    .s-val.g { color: var(--green); text-shadow: 0 0 18px var(--green-glow); }
+    .s-val.r { color: var(--red); }
+    .s-val.y { color: var(--yellow); }
+    .s-sub { font-size: 10px; color: var(--text3); margin-top: 5px; }
+
+    /* PAIR INFO */
+    .pair-row { display: grid; grid-template-columns: repeat(4,1fr); gap: 10px; }
+    .pi { background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .pi-l { font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text3); margin-bottom: 5px; }
+    .pi-v { font-weight: 700; font-size: 14px; }
+
+    /* CHART CARD */
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+    .c-head { padding: 14px 18px; border-bottom: 1px solid var(--border); display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+    .c-title { font-weight: 600; font-size: 13px; display: flex; align-items: center; gap: 8px; }
+    .c-title .dot { width:6px; height:6px; border-radius:50%; background:var(--green); box-shadow:0 0 6px var(--green); animation:blink 2s infinite; }
+    .c-badge { font-size: 9px; letter-spacing: 2px; text-transform: uppercase; color: var(--text3); background: var(--bg3); border: 1px solid var(--border); padding: 3px 8px; border-radius: 4px; }
+    .chart-container { width: 100%; height: 360px; padding: 10px; }
+
+    /* PRESSURE CARD - ALL TIME (24h) */
+    .pressure-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 18px; }
+    .pres-labels { display: flex; justify-content: space-between; margin-bottom: 6px; }
+    .pres-track { height: 10px; background: var(--red-dim); border-radius: 6px; overflow: hidden; margin: 6px 0 8px; }
+    .pres-fill { height: 100%; background: linear-gradient(90deg,var(--green),rgba(0,255,163,.5)); border-radius: 6px; transition: width 0.5s; }
+    .pres-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+    .pst { background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 10px; text-align: center; }
+    .pst-v { font-weight: 700; font-size: 16px; }
+    .pst-l { font-size: 9px; color: var(--text3); margin-top: 4px; letter-spacing: 1px; }
+
+    /* VOLUME GRID */
+    .vol-grid { display: grid; grid-template-columns: repeat(4,1fr); gap: 12px; }
+    .vg { background: var(--bg3); border: 1px solid var(--border); border-radius: 8px; padding: 12px; text-align: center; }
+    .vg-l { font-size: 9px; letter-spacing: 1.5px; text-transform: uppercase; color: var(--text3); margin-bottom: 4px; }
+    .vg-v { font-weight: 700; font-size: 15px; }
+
+    /* RESPONSIVE */
+    @media (max-width: 960px) {
+      :root { --sw: 0px; }
+      .sidebar { transform: translateX(-100%); width: 220px; }
+      .sidebar.open { transform: translateX(0); }
+      .main { margin-left: 0; }
+      .stat-grid { grid-template-columns: 1fr 1fr; }
+      .content { padding: 14px; }
+      .topbar { padding: 11px 16px; }
+      .hamburger { display: flex !important; }
+      .pair-row { grid-template-columns: 1fr 1fr; }
+      .vol-grid { grid-template-columns: 1fr 1fr; }
+    }
+    @media (max-width: 480px) {
+      .stat-grid { grid-template-columns: 1fr; }
+      .pair-row { grid-template-columns: 1fr; }
+      .vol-grid { grid-template-columns: 1fr; }
+      .ca-pill { max-width: 160px; font-size: 8px; }
+    }
+  </style>
+</head>
+<body>
+<div class="layout">
+  <aside class="sidebar" id="sidebar">
+    <div class="sb-logo"><div class="tk">MOONX</div><div class="sub">DexScreener Live</div></div>
+    <div class="sb-section"><div class="sb-label">Navigate</div>
+      <div class="nav-item active" onclick="navTo(this,'Dashboard')">
+        <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>
+        Dashboard
+      </div>
+      <div class="nav-item" onclick="navTo(this,'Analytics')">
+        <svg viewBox="0 0 24 24"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+        Analytics
+      </div>
+    </div>
+    <div class="sb-footer"><div class="live-row"><div class="pulse"></div>Live · DexScreener API</div></div>
+  </aside>
+
+  <div class="main">
+    <div class="topbar">
+      <div class="tb-left"><div class="hamburger" id="hamburgerBtn"><span></span><span></span><span></span></div><div><div class="page-title" id="page-title">Dashboard</div><div class="page-sub">Real‑time Market Data</div></div></div>
+      <div class="tb-right"><div class="refresh-badge">REFRESH <span id="cd">4s</span></div><div class="ca-pill" onclick="copyCA()">CFR1uytUx9MGtD242FSacqJCHJ42Mezjmhkf6gupump</div></div>
+    </div>
+    <div id="lbar" class="loading-bar"><div class="bar"></div></div>
+    <div class="content">
+
+      <!-- STAT CARDS -->
+      <div class="stat-grid">
+        <div class="stat-card hl"><div class="s-label">Live Price</div><div class="s-val g" id="price">$0.0000</div><div class="s-sub" id="priceChange">—</div></div>
+        <div class="stat-card"><div class="s-label">Market Cap / FDV</div><div class="s-val" id="marketCap">$0</div><div class="s-sub">Fully diluted</div></div>
+        <div class="stat-card"><div class="s-label">Liquidity (USD)</div><div class="s-val y" id="liquidity">$0</div><div class="s-sub">Pool depth</div></div>
+        <div class="stat-card"><div class="s-label">24h Volume</div><div class="s-val" id="volume24h">$0</div><div class="s-sub">Total traded</div></div>
+      </div>
+
+      <!-- PAIR INFO -->
+      <div class="pair-row">
+        <div class="pi"><div class="pi-l">DEX · Chain</div><div class="pi-v" id="dexChain">—</div></div>
+        <div class="pi"><div class="pi-l">Pair</div><div class="pi-v" id="pairSymbol">—</div></div>
+        <div class="pi"><div class="pi-l">5m Change</div><div class="pi-v" id="ch5m">—</div></div>
+        <div class="pi"><div class="pi-l">1h Change</div><div class="pi-v" id="ch1h">—</div></div>
+      </div>
+
+      <!-- SMOOTH AREA CHART (tension 0.4) -->
+      <div class="card">
+        <div class="c-head"><div class="c-title"><div class="dot"></div>All‑Time Price Chart (smooth curve)</div><div class="c-badge" id="chartPoints">LIVE</div></div>
+        <div class="chart-container"><canvas id="priceChartCanvas"></canvas></div>
+      </div>
+
+      <!-- MARKET PRESSURE CARD (24‑hour all‑time window) -->
+      <div class="pressure-card">
+        <h3 style="font-size:13px; margin-bottom:14px;">📊 Market Pressure (All‑Time / 24h Window)</h3>
+        <div class="pres-labels"><span style="color:var(--green);">BUY %</span><span style="color:var(--red);">SELL %</span></div>
+        <div class="pres-track"><div class="pres-fill" id="pressureFill" style="width:50%"></div></div>
+        <div style="display:flex; justify-content:space-between; margin-bottom:12px;"><span id="buyPct" style="color:var(--green);">0%</span><span id="sellPct" style="color:var(--red);">0%</span></div>
+        <div class="pres-stats">
+          <div class="pst"><div class="pst-v" style="color:var(--green);" id="buyVolAll">$0</div><div class="pst-l">Buy Volume (24h)</div></div>
+          <div class="pst"><div class="pst-v" style="color:var(--red);" id="sellVolAll">$0</div><div class="pst-l">Sell Volume (24h)</div></div>
+          <div class="pst"><div class="pst-v" id="buyTxAll">0</div><div class="pst-l">Buy Txns (24h)</div></div>
+          <div class="pst"><div class="pst-v" id="sellTxAll">0</div><div class="pst-l">Sell Txns (24h)</div></div>
+        </div>
+      </div>
+
+      <!-- VOLUME TIMEFRAME GRID -->
+      <div class="vol-grid">
+        <div class="vg"><div class="vg-l">5m Volume</div><div class="vg-v" id="vol5m">$0</div></div>
+        <div class="vg"><div class="vg-l">1h Volume</div><div class="vg-v" id="vol1h">$0</div></div>
+        <div class="vg"><div class="vg-l">6h Volume</div><div class="vg-v" id="vol6h">$0</div></div>
+        <div class="vg"><div class="vg-l">24h Volume</div><div class="vg-v" id="vol24h">$0</div></div>
+      </div>
+
+    </div>
+  </div>
+</div>
+
+<script>
+  // ---------- CONFIGURATION ----------
+  const PAIR_ADDRESS = "EMusNh4GT4oiaf6BJN739hFyuRb5ec5WH3sUH1HZpmWP";
+  const DEX_API = `https://api.dexscreener.com/latest/dex/pairs/solana/${PAIR_ADDRESS}`;
+  const TOKEN_ADDRESS = "CFR1uytUx9MGtD242FSacqJCHJ42Mezjmhkf6gupump";
+  const REFRESH_MS = 4000;
+
+  // State
+  let priceHistory = [];   // { timeLabel, price }
+  let priceChart = null;
+  let lastPrice = 0;
+
+  // DOM elements
+  const priceEl = document.getElementById('price');
+  const priceChangeEl = document.getElementById('priceChange');
+  const marketCapEl = document.getElementById('marketCap');
+  const liquidityEl = document.getElementById('liquidity');
+  const volume24hEl = document.getElementById('volume24h');
+  const buyPctEl = document.getElementById('buyPct');
+  const sellPctEl = document.getElementById('sellPct');
+  const pressureFill = document.getElementById('pressureFill');
+  const buyVolAllEl = document.getElementById('buyVolAll');
+  const sellVolAllEl = document.getElementById('sellVolAll');
+  const buyTxAllEl = document.getElementById('buyTxAll');
+  const sellTxAllEl = document.getElementById('sellTxAll');
+  const chartPointsSpan = document.getElementById('chartPoints');
+  const dexChainEl = document.getElementById('dexChain');
+  const pairSymbolEl = document.getElementById('pairSymbol');
+  const ch5mEl = document.getElementById('ch5m');
+  const ch1hEl = document.getElementById('ch1h');
+  const vol5mEl = document.getElementById('vol5m');
+  const vol1hEl = document.getElementById('vol1h');
+  const vol6hEl = document.getElementById('vol6h');
+  const vol24hEl = document.getElementById('vol24h');
+
+  // ---------- Format helpers ----------
+  const formatUSD = (n) => {
+    if (n == null || isNaN(n)) return '$0';
+    if (n >= 1e9) return '$' + (n/1e9).toFixed(2) + 'B';
+    if (n >= 1e6) return '$' + (n/1e6).toFixed(2) + 'M';
+    if (n >= 1e3) return '$' + (n/1e3).toFixed(2) + 'K';
+    return '$' + n.toFixed(2);
+  };
+  const formatPrice = (n) => {
+    if (n == null || isNaN(n)) return '$0.0000';
+    if (n < 0.000001) return '$' + n.toExponential(3);
+    if (n < 0.01) return '$' + n.toFixed(8);
+    if (n < 1) return '$' + n.toFixed(6);
+    return '$' + n.toFixed(4);
+  };
+  const formatPct = (n) => {
+    if (n == null || isNaN(n)) return '—';
+    return (n >= 0 ? '+' : '') + n.toFixed(2) + '%';
+  };
+
+  // ---------- Smooth area chart (tension 0.4) ----------
+  function initChart() {
+    const ctx = document.getElementById('priceChartCanvas').getContext('2d');
+    if (priceChart) priceChart.destroy();
+    priceChart = new Chart(ctx, {
+      type: 'line',
+      data: { labels: [], datasets: [{ 
+        label: 'Price (USD)', 
+        data: [], 
+        borderColor: '#00ffa3', 
+        backgroundColor: 'rgba(0,255,163,0.08)', 
+        borderWidth: 2.5, 
+        fill: true, 
+        pointRadius: 0, 
+        pointHoverRadius: 5, 
+        tension: 0.4           // smooth curve
+      }] },
+      options: {
+        responsive: true, maintainAspectRatio: true,
+        plugins: { 
+          legend: { labels: { color: '#7a9ab5', font: { size: 10 } } },
+          tooltip: { callbacks: { label: (ctx) => formatPrice(ctx.raw) } }
+        },
+        scales: {
+          x: { ticks: { color: '#7a9ab5', maxRotation: 45, autoSkip: true, maxTicksLimit: 6 }, grid: { color: '#1e2d3d' } },
+          y: { ticks: { color: '#00ffa3', callback: (val) => formatPrice(val) }, grid: { color: '#1e2d3d' } }
+        }
+      }
+    });
+  }
+
+  function addPricePoint(price, timestamp) {
+    if (!price || isNaN(price)) return;
+    const timeLabel = timestamp.toLocaleTimeString([], { hour:'2-digit', minute:'2-digit', second:'2-digit' });
+    priceHistory.push({ label: timeLabel, price });
+    if (priceHistory.length > 70) priceHistory.shift();
+    if (priceChart) {
+      priceChart.data.labels = priceHistory.map(p => p.label);
+      priceChart.data.datasets[0].data = priceHistory.map(p => p.price);
+      priceChart.update('none');
+      chartPointsSpan.textContent = priceHistory.length + ' points';
+    }
+  }
+
+  // ---------- Fetch real data from DexScreener ----------
+  async function fetchDexData() {
+    const bar = document.getElementById('lbar');
+    if (bar) bar.style.visibility = 'visible';
+    try {
+      const res = await fetch(DEX_API);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (!data.pairs || data.pairs.length === 0) throw new Error('No pair data');
+      const pair = data.pairs[0];
+      
+      // Price
+      const price = parseFloat(pair.priceUsd);
+      if (!isNaN(price) && price > 0) {
+        lastPrice = price;
+        priceEl.textContent = formatPrice(price);
+        addPricePoint(price, new Date());
+      }
+      
+      // Price change (24h)
+      const ch24 = pair.priceChange?.h24;
+      if (ch24 !== undefined) {
+        priceChangeEl.textContent = formatPct(ch24);
+        priceChangeEl.style.color = ch24 >= 0 ? '#00ffa3' : '#ff4466';
+      } else {
+        priceChangeEl.textContent = '—';
+      }
+      
+      // Market Cap / FDV
+      marketCapEl.textContent = formatUSD(pair.fdv || pair.marketCap);
+      liquidityEl.textContent = formatUSD(pair.liquidity?.usd);
+      volume24hEl.textContent = formatUSD(pair.volume?.h24);
+      
+      // Pair metadata
+      dexChainEl.textContent = `${(pair.dexId||'?').toUpperCase()} · ${(pair.chainId||'').toUpperCase()}`;
+      pairSymbolEl.textContent = `${pair.baseToken?.symbol||'?'}/${pair.quoteToken?.symbol||'?'}`;
+      
+      // Short-term changes
+      const c5 = pair.priceChange?.m5, c1h = pair.priceChange?.h1;
+      ch5mEl.textContent = formatPct(c5);
+      ch5mEl.style.color = (c5>=0) ? 'var(--green)' : 'var(--red)';
+      ch1hEl.textContent = formatPct(c1h);
+      ch1hEl.style.color = (c1h>=0) ? 'var(--green)' : 'var(--red)';
+      
+      // Volume by timeframe
+      vol5mEl.textContent = formatUSD(pair.volume?.m5);
+      vol1hEl.textContent = formatUSD(pair.volume?.h1);
+      vol6hEl.textContent = formatUSD(pair.volume?.h6);
+      vol24hEl.textContent = formatUSD(pair.volume?.h24);
+      
+      // ALL‑TIME MARKET PRESSURE (using 24h window – DexScreener's longest aggregated window)
+      const buys = pair.txns?.h24?.buys || 0;
+      const sells = pair.txns?.h24?.sells || 0;
+      const totalTx = buys + sells || 1;
+      const buyPercent = (buys / totalTx) * 100;
+      const sellPercent = (sells / totalTx) * 100;
+      
+      buyPctEl.textContent = buyPercent.toFixed(1) + '%';
+      sellPctEl.textContent = sellPercent.toFixed(1) + '%';
+      pressureFill.style.width = buyPercent + '%';
+      
+      const vol24 = pair.volume?.h24 || 0;
+      const buyVol = vol24 * (buys / totalTx);
+      const sellVol = vol24 * (sells / totalTx);
+      
+      buyVolAllEl.textContent = formatUSD(buyVol);
+      sellVolAllEl.textContent = formatUSD(sellVol);
+      buyTxAllEl.textContent = buys;
+      sellTxAllEl.textContent = sells;
+      
+    } catch (err) {
+      console.error("DexScreener fetch error:", err);
+      // Optionally show a temporary error in a toast
+      const toast = document.createElement('div');
+      toast.textContent = '⚠️ API error, retrying...';
+      toast.style.position = 'fixed';
+      toast.style.bottom = '20px';
+      toast.style.left = '50%';
+      toast.style.transform = 'translateX(-50%)';
+      toast.style.background = 'rgba(255,68,102,0.9)';
+      toast.style.color = 'white';
+      toast.style.padding = '6px 14px';
+      toast.style.borderRadius = '20px';
+      toast.style.fontSize = '11px';
+      toast.style.zIndex = '9999';
+      document.body.appendChild(toast);
+      setTimeout(() => toast.remove(), 2500);
+    } finally {
+      if (bar) bar.style.visibility = 'hidden';
+    }
+  }
+
+  // ---------- Countdown timer ----------
+  function startCountdown() {
+    let n = REFRESH_MS/1000;
+    const cdSpan = document.getElementById('cd');
+    const update = () => { cdSpan.textContent = n + 's'; };
+    update();
+    const t = setInterval(() => {
+      n--;
+      if (n <= 0) { n = REFRESH_MS/1000; clearInterval(t); startCountdown(); return; }
+      update();
+    }, 1000);
+  }
+
+  // ---------- Sidebar and utilities ----------
+  function toggleSidebar() { document.getElementById('sidebar').classList.toggle('open'); }
+  function closeSidebar() { document.getElementById('sidebar').classList.remove('open'); }
+  window.navTo = function(el, title) {
+    document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
+    el.classList.add('active');
+    document.getElementById('page-title').innerText = title;
+    if (window.innerWidth <= 960) closeSidebar();
+  };
+  window.copyCA = function() {
+    navigator.clipboard.writeText(TOKEN_ADDRESS);
+    const toast = document.createElement('div');
+    toast.textContent = '✓ Contract address copied';
+    toast.style.position = 'fixed';
+    toast.style.bottom = '20px';
+    toast.style.left = '50%';
+    toast.style.transform = 'translateX(-50%)';
+    toast.style.background = '#00ffa3';
+    toast.style.color = '#0b0f14';
+    toast.style.padding = '6px 14px';
+    toast.style.borderRadius = '20px';
+    toast.style.fontSize = '12px';
+    toast.style.fontWeight = 'bold';
+    toast.style.zIndex = '9999';
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 1800);
+  };
+  
+  document.getElementById('hamburgerBtn').addEventListener('click', toggleSidebar);
+  document.addEventListener('click', (e) => {
+    const sidebar = document.getElementById('sidebar');
+    const ham = document.getElementById('hamburgerBtn');
+    if (window.innerWidth <= 960 && sidebar.classList.contains('open') && !sidebar.contains(e.target) && !ham.contains(e.target)) closeSidebar();
+  });
+
+  // ---------- Bootstrap ----------
+  initChart();
+  fetchDexData();
+  startCountdown();
+  setInterval(fetchDexData, REFRESH_MS);
+</script>
+</body>
+</html>
